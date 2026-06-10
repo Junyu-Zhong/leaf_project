@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>叶片健康与种类识别系统</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: "Microsoft YaHei", sans-serif; background: #e4f7c7; }
+        .container { display: flex; height: 100vh; padding: 20px; gap: 20px; }
+        .left, .right {
+            flex: 1;
+            background: #eef6e1;
+            border-radius: 30px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            padding: 50px;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+        .left { max-width: 400px; }
+        h2 { color: #2c7a47; margin-bottom: 30px; font-size: 1.8rem; display: flex; align-items: center; gap: 10px; }
+        .upload-area {
+            border: 3px dashed #aaa;
+            border-radius: 20px;
+            padding: 50px;
+            text-align: center;
+            cursor: pointer;
+            margin-bottom: 30px;
+            transition: 0.3s;
+            background: #ffffffaa;
+        }
+        .upload-area:hover { border-color: #2c7a47; background: #ffffff; }
+        #uploadInput { display: none; }
+        #preview { max-width: 100%; max-height: 250px; margin-top: 10px; display: none; border-radius: 8px; border: 1px solid #ddd; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
+        .btn {
+            background: #2c7a47; color: white; border: none; padding: 12px 20px;
+            border-radius: 14px; font-size: 18px; cursor: pointer; width: 100%;
+            margin-top: 10px; transition: 0.2s; font-weight: bold;
+        }
+        .btn:hover { background: #236b3a; transform: scale(0.98); }
+        .btn:disabled { background: #aaa; cursor: not-allowed; transform: none; }
+        .result-section {
+            margin-top: 20px;
+            background: #ffffffcc;
+            border-radius: 24px;
+            padding: 20px;
+            transition: 0.2s;
+            border: 1px solid #d0e2b6;
+        }
+        .result-section h3 {
+            margin-bottom: 12px;
+            color: #2c5a2e;
+            font-size: 1.3rem;
+            border-left: 5px solid #2c7a47;
+            padding-left: 15px;
+        }
+        .result-img {
+            width: 100%;
+            border-radius: 16px;
+            margin-bottom: 10px;
+            background: #f5f9ef;
+            border: 1px solid #d0e2b6;
+        }
+        .confidence-bar {
+            background: #e0e7d6;
+            border-radius: 20px;
+            height: 12px;
+            overflow: hidden;
+            margin: 12px 0 8px;
+        }
+        .confidence-fill {
+            background: #2c7a47;
+            width: 0%;
+            height: 100%;
+            border-radius: 20px;
+            transition: width 0.4s ease;
+        }
+        .pred-text {
+            font-size: 1.2rem;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .pred-class {
+            color: #1f5437;
+            background: #e2f0da;
+            padding: 4px 12px;
+            border-radius: 40px;
+            display: inline-block;
+        }
+        .confidence-value {
+            font-family: monospace;
+            font-size: 1rem;
+            color: #2c7a47;
+        }
+        .spinner {
+            text-align: center;
+            display: none;
+            margin: 20px 0;
+            background: #f0f7e8;
+            padding: 12px;
+            border-radius: 40px;
+            color: #2c7a47;
+            font-weight: bold;
+        }
+        .error {
+            color: #c0392b;
+            font-weight: bold;
+            background: #ffe6e5;
+            border-radius: 20px;
+            padding: 8px 12px;
+            margin-top: 12px;
+            text-align: center;
+        }
+        .info-note {
+            font-size: 0.8rem;
+            color: #6f8f5a;
+            text-align: center;
+            margin-top: 15px;
+            background: #eef3e7;
+            border-radius: 20px;
+            padding: 8px;
+        }
+        .flex-status {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+        .badge {
+            background: #2c7a4722;
+            border-radius: 30px;
+            padding: 4px 12px;
+            font-size: 0.8rem;
+        }
+        hr {
+            margin: 16px 0;
+            border-color: #cfe2bd;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px);}
+            to { opacity: 1; transform: translateY(0);}
+        }
+        .result-section {
+            animation: fadeIn 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <!-- 左栏：上传区域 (美工完全保留) -->
+    <div class="left">
+        <h2>🌿 叶片智能识别</h2>
+        <div class="upload-area" id="dropZone">
+            <p>📸 拖拽图片到此处<br>或 <strong>点击选择文件</strong></p>
+            <input type="file" id="uploadInput" accept="image/*">
+        </div>
+        <img id="preview" alt="预览图">
+        <button class="btn" id="processBtn" disabled>🔬 开始识别</button>
+        <div class="spinner" id="spinner">⏳ 模型推理中，请稍候...</div>
+        <p id="errorMsg" class="error"></p>
+        <div class="info-note">
+            💡 系统将同时进行「叶片健康」与「植物种类」识别<br>
+            ✨ 基于 YOLOv8 深度学习模型，精准分析
+        </div>
+    </div>
+
+    <!-- 右栏：识别结果展示区域（结构优化，兼容健康+种类双模型）-->
+    <div class="right" id="resultsContainer">
+        <h2>✨ 识别结果</h2>
+
+        <!-- 健康状态卡片 -->
+        <div class="result-section" id="healthSection">
+            <h3>🩺 叶片健康状态</h3>
+            <div id="healthPlaceholder" style="color: #7e8c6e;">等待识别...</div>
+            <div id="healthResult" style="display: none;">
+                <div class="pred-text">
+                    <span class="pred-class" id="healthClassName">-</span>
+                    <span class="confidence-value" id="healthConfidenceText">-</span>
+                </div>
+                <div class="confidence-bar">
+                    <div class="confidence-fill" id="healthFillBar" style="width:0%"></div>
+                </div>
+                <div style="font-size:0.85rem; margin-top: 5px;">💚 置信度越高，判断越可靠</div>
+            </div>
+        </div>
+
+        <!-- 种类识别卡片 -->
+        <div class="result-section" id="speciesSection">
+            <h3>🌱 植物种类</h3>
+            <div id="speciesPlaceholder" style="color: #7e8c6e;">等待识别...</div>
+            <div id="speciesResult" style="display: none;">
+                <div class="pred-text">
+                    <span class="pred-class" id="speciesClassName">-</span>
+                    <span class="confidence-value" id="speciesConfidenceText">-</span>
+                </div>
+                <div class="confidence-bar">
+                    <div class="confidence-fill" id="speciesFillBar" style="width:0%"></div>
+                </div>
+                <div class="flex-status" style="justify-content: space-between; margin-top: 10px;">
+                    <span class="badge">🍃 本地特有物种库</span>
+                    <span class="badge">📊 11类常见植物</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 辅助信息 / 叶脉提取提示 (保留美工风格并展示模型信息) -->
+        <div class="result-section">
+            <h3>🧬 模型版本 & 说明</h3>
+            <div style="font-size: 0.9rem; line-height: 1.5;">
+                ✔️ <strong>健康模型</strong>：健康叶 / 病叶或黄叶 / 虫叶<br>
+                ✔️ <strong>种类模型</strong>：打碗花、革命草、含笑、荷花玉兰、红檵木、红叶石楠、罗汉松、三叶草、小红枫、樱树、紫藤萝<br>
+                ✔️ 请上传清晰的白色背景叶片图片以获得最佳识别效果<br>
+                ✔️ 后端 API 需实现 <code>/health_predict</code> 与 <code>/category_predict</code>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ---------- DOM 元素绑定 ----------
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('uploadInput');
+    const preview = document.getElementById('preview');
+    const processBtn = document.getElementById('processBtn');
+    const spinner = document.getElementById('spinner');
+    const errorMsg = document.getElementById('errorMsg');
+
+    // 结果展示元素
+    const healthPlaceholder = document.getElementById('healthPlaceholder');
+    const healthResultDiv = document.getElementById('healthResult');
+    const healthClassNameSpan = document.getElementById('healthClassName');
+    const healthConfidenceText = document.getElementById('healthConfidenceText');
+    const healthFillBar = document.getElementById('healthFillBar');
+
+    const speciesPlaceholder = document.getElementById('speciesPlaceholder');
+    const speciesResultDiv = document.getElementById('speciesResult');
+    const speciesClassNameSpan = document.getElementById('speciesClassName');
+    const speciesConfidenceText = document.getElementById('speciesConfidenceText');
+    const speciesFillBar = document.getElementById('speciesFillBar');
+
+    // 当前选中的图片文件
+    let currentImageFile = null;
+
+    // ----- 映射表：与 leaf_health.py 以及 category.py 完全匹配 -----
+    // 健康状态映射 (根据 leaf_health.py 中的 class_name_map)
+    const HEALTH_MAP = {
+        "jiankang": "健康叶",
+        "bingye": "病叶或黄叶",
+        "chongshiye": "虫叶"
+    };
+
+    // 种类映射 (根据 category.py 中的映射)
+    const SPECIES_MAP = {
+        "dunpai": "打碗花",
+        "gemingcao": "革命草",
+        "hanxiao": "含笑",
+        "hehuayulan": "荷花玉兰",
+        "honghuajimu": "红檵木",
+        "hongyeshinan": "红叶石楠",
+        "luohansong": "罗汉松",
+        "sanyecao": "三叶草",
+        "xiaohongfeng": "小红枫",
+        "yinghuaye": "樱树",
+        "zitengluoye": "紫藤萝"
+    };
+
+    // 默认的后端 API 地址 (请确保您的后端服务运行在对应端口并实现了以下两个接口)
+    // 根据实际情况修改 IP 或端口，默认假设 Flask 运行在 http://127.0.0.1:5000
+    const API_BASE_URL = "";  // 留空则表示同源地址，例如前端和 Flask 都在 localhost:5000 或 8000 部署
+    // 如果后端单独运行在 5000 端口且前端使用 file 协议或不同端口，请取消注释并配置正确地址：
+    // const API_BAS    E_URL = "http://127.0.0.1:5000";
+    
+    // 构建完整 endpoint
+    const HEALTH_URL = API_BASE_URL + "/health_predict";
+    const CATEGORY_URL = API_BASE_URL + "/category_predict";
+
+    // ---------- 辅助函数 ----------
+    function resetResults() {
+        // 健康区域重置为等待状态
+        healthPlaceholder.style.display = "block";
+        healthResultDiv.style.display = "none";
+        healthClassNameSpan.innerText = "-";
+        healthConfidenceText.innerText = "-";
+        healthFillBar.style.width = "0%";
+
+        // 种类区域重置
+        speciesPlaceholder.style.display = "block";
+        speciesResultDiv.style.display = "none";
+        speciesClassNameSpan.innerText = "-";
+        speciesConfidenceText.innerText = "-";
+        speciesFillBar.style.width = "0%";
+
+        errorMsg.textContent = "";
+    }
+
+    // 更新健康 UI
+    function updateHealthUI(rawClassName, confidence) {
+        const chineseName = HEALTH_MAP[rawClassName] || rawClassName;
+        healthClassNameSpan.innerText = chineseName;
+        const percent = (confidence * 100).toFixed(2);
+        healthConfidenceText.innerText = `置信度 ${percent}%`;
+        healthFillBar.style.width = `${confidence * 100}%`;
+        // 显示结果区域
+        healthPlaceholder.style.display = "none";
+        healthResultDiv.style.display = "block";
+    }
+
+    // 更新种类 UI
+    function updateSpeciesUI(rawClassName, confidence) {
+        const chineseName = SPECIES_MAP[rawClassName] || rawClassName;
+        speciesClassNameSpan.innerText = chineseName;
+        const percent = (confidence * 100).toFixed(2);
+        speciesConfidenceText.innerText = `置信度 ${percent}%`;
+        speciesFillBar.style.width = `${confidence * 100}%`;
+        speciesPlaceholder.style.display = "none";
+        speciesResultDiv.style.display = "block";
+    }
+
+    // 网络请求封装 (FormData 上传图片)
+    async function predictWithEndpoint(file, endpoint) {
+        const formData = new FormData();
+        formData.append('image', file);
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                body: formData,
+            });
+            if (!response.ok) {
+                const errorText = await response.text();
+                throw new Error(`HTTP ${response.status}: ${errorText.substring(0, 100)}`);
+            }
+            const data = await response.json();
+            // 期望后端返回格式: { class: "原始类别名", confidence: 0.xxxx }
+            // 也可以兼容其他格式，比如预测分数在 probs 中，但为了可靠，约定 class 和 confidence
+            if (data && typeof data.class === 'string' && typeof data.confidence === 'number') {
+                return { className: data.class, confidence: data.confidence };
+            } 
+            // 兼容可能的其他格式（比如直接返回 probs 或 top1 名字）
+            else if (data && data.top_class && data.confidence !== undefined) {
+                return { className: data.top_class, confidence: data.confidence };
+            }
+            else {
+                throw new Error('后端返回格式错误，缺少 class 或 confidence 字段');
+            }
+        } catch (err) {
+            console.error(`请求 ${endpoint} 失败:`, err);
+            throw err;
+        }
+    }
+
+    // 主处理函数: 并行调用健康 + 种类接口
+    async function processImage() {
+        if (!currentImageFile) {
+            errorMsg.textContent = '请先选择一张图片';
+            return;
+        }
+
+        // 重置所有结果与错误，开启加载状态
+        resetResults();
+        spinner.style.display = 'block';
+        processBtn.disabled = true;
+        errorMsg.textContent = '';
+
+        // 并行进行两个识别任务
+        let healthResult = null;
+        let speciesResult = null;
+        let healthError = null;
+        let speciesError = null;
+
+        // 使用 Promise.allSettled 保证两个接口互不影响
+        const [healthSettle, speciesSettle] = await Promise.allSettled([
+            predictWithEndpoint(currentImageFile, HEALTH_URL),
+            predictWithEndpoint(currentImageFile, CATEGORY_URL)
+        ]);
+
+        if (healthSettle.status === 'fulfilled') {
+            healthResult = healthSettle.value;
+        } else {
+            healthError = healthSettle.reason;
+        }
+
+        if (speciesSettle.status === 'fulfilled') {
+            speciesResult = speciesSettle.value;
+        } else {
+            speciesError = speciesSettle.reason;
+        }
+
+        // 关闭加载动画
+        spinner.style.display = 'none';
+        processBtn.disabled = false;
+
+        // 处理健康结果
+        if (healthResult) {
+            updateHealthUI(healthResult.className, healthResult.confidence);
+        } else {
+            // 健康识别失败：显示错误占位
+            healthPlaceholder.style.display = "block";
+            healthResultDiv.style.display = "none";
+            const healthErrMsg = healthError ? (healthError.message || "网络或服务器错误") : "未知错误";
+            healthPlaceholder.innerHTML = `⚠️ 健康识别失败: ${healthErrMsg}<br><small>请检查后端 /health_predict 服务是否正常</small>`;
+            healthPlaceholder.style.color = "#b85c00";
+        }
+
+        // 处理种类结果
+        if (speciesResult) {
+            updateSpeciesUI(speciesResult.className, speciesResult.confidence);
+        } else {
+            speciesPlaceholder.style.display = "block";
+            speciesResultDiv.style.display = "none";
+            const speciesErrMsg = speciesError ? (speciesError.message || "网络或服务器错误") : "未知错误";
+            speciesPlaceholder.innerHTML = `⚠️ 种类识别失败: ${speciesErrMsg}<br><small>请检查后端 /category_predict 服务是否正常</small>`;
+            speciesPlaceholder.style.color = "#b85c00";
+        }
+
+        // 如果两个都失败，展示全局错误提示
+        if (!healthResult && !speciesResult) {
+            let combinedMsg = "两个识别接口均调用失败。";
+            if (healthError) combinedMsg += ` 健康接口: ${healthError.message}`;
+            if (speciesError) combinedMsg += ` 种类接口: ${speciesError.message}`;
+            errorMsg.textContent = combinedMsg;
+        } else if (!healthResult) {
+            errorMsg.textContent = `健康接口错误: ${healthError?.message || '未知错误'}，但种类识别成功。`;
+        } else if (!speciesResult) {
+            errorMsg.textContent = `种类接口错误: ${speciesError?.message || '未知错误'}，但健康识别成功。`;
+        } else {
+            errorMsg.textContent = ''; // 完全成功无错误
+        }
+    }
+
+    // ---------- 图片上传预览逻辑 (完全保留原有交互) ----------
+    function handleFileSelect(file) {
+        if (!file.type.startsWith('image/')) {
+            alert('请选择图片文件 (jpg, png, bmp, webp 等)');
+            return;
+        }
+        currentImageFile = file;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            preview.src = e.target.result;
+            preview.style.display = 'block';
+            processBtn.disabled = false;
+            // 每次更换图片时重置结果显示等待状态，避免显示上次结果
+            resetResults();
+            // 清空可能存在的错误全局提示
+            errorMsg.textContent = '';
+            // 将占位符恢复成友好文字
+            healthPlaceholder.style.display = "block";
+            healthPlaceholder.innerHTML = "等待识别...";
+            healthPlaceholder.style.color = "#7e8c6e";
+            speciesPlaceholder.style.display = "block";
+            speciesPlaceholder.innerHTML = "等待识别...";
+            speciesPlaceholder.style.color = "#7e8c6e";
+            healthResultDiv.style.display = "none";
+            speciesResultDiv.style.display = "none";
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // 拖拽区域事件
+    dropZone.addEventListener('click', () => fileInput.click());
+
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = '#2c7a47';
+    });
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.style.borderColor = '#aaa';
+    });
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = '#aaa';
+        const files = e.dataTransfer.files;
+        if (files.length) {
+            fileInput.files = files;
+            handleFileSelect(files[0]);
+        }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length) {
+            handleFileSelect(e.target.files[0]);
+        }
+    });
+
+    // 识别按钮点击事件
+    processBtn.addEventListener('click', () => {
+        if (!currentImageFile) {
+            errorMsg.textContent = '请先上传叶片图片';
+            return;
+        }
+        processImage();
+    });
+
+    // 页面加载时额外检查后端是否可连 (静默测试，仅为了控制台提示，不影响体验)
+    window.addEventListener('load', () => {
+        console.log("前端已准备就绪，期望后端接口: ");
+        console.log(" - POST /health_predict   (返回示例: {\"class\": \"jiankang\", \"confidence\": 0.98})");
+        console.log(" - POST /category_predict (返回示例: {\"class\": \"hehuayulan\", \"confidence\": 0.95})");
+        console.log("请确保后端服务已启动并实现了这两个API，图片字段名为 'image'.");
+        // 初始化占位内容
+        resetResults();
+        healthPlaceholder.innerHTML = "等待识别...";
+        speciesPlaceholder.innerHTML = "等待识别...";
+    });
+</script>
+</body>
+</html>
