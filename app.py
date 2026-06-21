@@ -11,9 +11,9 @@ CORS(app)  # 允许前端跨域请求
 
 # ----- 加载模型（请替换为你的真实路径）-----
 # 叶片健康模型（对应 leaf_health.py 使用的模型）
-HEALTH_MODEL_PATH = r"C:\Users\15507\Desktop\leaf_project\models\leaf_health.pt"
+HEALTH_MODEL_PATH = "models/leaf_health.pt"
 # 种类识别模型（对应 category.py 使用的模型）
-CATEGORY_MODEL_PATH = r"C:\Users\15507\Desktop\leaf_project\models\best.pt"
+CATEGORY_MODEL_PATH = "models/best.pt"
 
 try:
     health_model = YOLO(HEALTH_MODEL_PATH)
