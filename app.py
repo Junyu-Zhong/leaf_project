@@ -5,6 +5,7 @@ from flask_cors import CORS
 from ultralytics import YOLO
 from PIL import Image
 import numpy as np
+import os
 
 app = Flask(__name__)
 CORS(app)  # 允许前端跨域请求
@@ -57,7 +58,8 @@ def health_predict():
 
 @app.route('/')
 def index():
-    return "<h1>Hello, Render!</h1><p>If you see this, the app is running.</p>"
+    file_path = os.path.join(os.path.dirname(__file__), 'index.html')
+    return send_file(file_path)
 
 @app.route('/category_predict', methods=['POST'])
 def category_predict():
