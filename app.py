@@ -57,7 +57,7 @@ def health_predict():
 
 @app.route('/')
 def index():
-    return send_file('index.html')
+    return "<h1>Hello, Render!</h1><p>If you see this, the app is running.</p>"
 
 @app.route('/category_predict', methods=['POST'])
 def category_predict():
